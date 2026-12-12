@@ -1,0 +1,26 @@
+# Vendor API header snapshots used as the basis of the ACK compatibility layer.
+# KGSL upstream: GRAPHICS.LA.15.0.r1-08000-pakala.0; see ../../SOURCES.md.
+# These are historical source-header checksums. Current adapted files are covered
+# by ../../gki/source-sha256.txt. The KGSL sources include the enuma modifications.
+6f9ff44c71dd3eee08db80ff0ee096b4e3ed5798762a325824ea4ba1e0ff0323  compat/include/dt-bindings/soc/qcom,ipcc.h
+fc9bb8ef65f6749572cc268d4087a108593188d04def6d90d7e214bcd5522915  compat/include/linux/adreno-smmu-priv-vendor.h
+aecc740afdb0d931dfb1f2bf7b6fd7ec238286b8323cce74364c07f29c6281d7  compat/include/linux/clk/qcom.h
+e5930d839e715770a48aea7966f4cf4b2682b17b4d13852a72c57ff8503410cc  compat/include/linux/mailbox/qmp.h
+68b9eb83cade4d1262b453595a1a56a5c5e90337ef5e6e5b7b43da3771a2cefe  compat/include/linux/mem-buf.h
+8f079ac58ad3afd22f09c578d8a3ba7c6814a65cb2000bb0be49a7999fd3a5f0  compat/include/linux/msm_sysstats.h
+6b357110a4c15f93169bb8ce805abe46ef9079ce5d96b9786ab71b17a7fbd044  compat/include/linux/qcom-io-pgtable.h
+5b2bb302f5d09576138dce2f9ec1bb59bd242548e245e88e83ade125b1ee6f3e  compat/include/linux/qcom-iommu-util.h
+48e489261786fc16f857572f352ae39c996278c62bfd61bc8f39a59aee653da5  compat/include/linux/qcom_scm_vendor.h
+58f3eff89b3f83a821c4e4ecd0578fd361ec2ad2751d79d0807792fa8ea9d183  compat/include/linux/qtee_shmbridge.h
+399db7f021ca1e26a0d0326ae4da1d1108db0584ce9a794376fe1be741755c24  compat/include/linux/remoteproc/qcom_rproc-vendor.h
+02675bd676be7e13db2ca1665e5da226de608e8605444ed0285f215350c854b3  compat/include/linux/soc/qcom/msm_adreno_devfreq.h
+352315b3dbefe77e7a5b1da83c25a1775f79de05f9ff1fe2f438df51a98312ec  compat/include/linux/soc/qcom/msm_hw_fence.h
+e0d0165b4959e720185cee532c7d7bc05a1542022bf4ec96923469c105b1be8d  compat/include/msm_hw_fence.h
+413c1a7543f9a4e29d7e80ca9db7064f8c7484410e53a02970ed347a7e32c378  compat/include/soc/qcom/crm.h
+f45e765fc3c9fd5fe5523149c180bc8b050cb1bc79967470a0baadff1f706335  compat/include/soc/qcom/dcvs.h
+5050f6003e26da50ff067f9def7701a7921ec22b85721fa57bfbc4f3c905fdd6  compat/include/soc/qcom/minidump.h
+242b3aa73d5df0c107670ce01d500ef93ebf152e73648b09433a4a887cb40ea2  compat/include/soc/qcom/msm_performance.h
+b2e77faae24101509a524f0eb92abbc6d504f77f86d4fc8b5cd519d4093c3ec7  compat/include/soc/qcom/of_common.h
+bad28e36313d4d9a2173f1b783bf716a0447e821364cfb5a6cf0d90049fba6b6  compat/include/soc/qcom/secure_buffer.h
+5dfaa5d7fd4feb7840ead830ce12c730446719ea73956f58a6218bb0f98dbf7a  compat/include/soc/qcom/socinfo.h
+cf73920b32acd3c9d0c7f6bd884fd428aefdb114415d857f0c6c7014bad551ed  compat/include/uapi/linux/msm_sysstats.h

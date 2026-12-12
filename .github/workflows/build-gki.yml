@@ -1,0 +1,380 @@
+# SPDX-License-Identifier: GPL-2.0-only
+name: Build Android 15 GKI 6.6 for enuma
+
+# Build from public sources; original device firmware is supplied at runtime.
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_branch:
+        description: Android Common Kernel branch
+        required: true
+        default: android15-6.6
+        type: string
+      build_modules:
+        description: Build and stage all configured kernel modules
+        required: true
+        default: true
+        type: boolean
+      checks_only:
+        description: Run quick overlay/checkpatch validation without rebuilding the kernel
+        required: true
+        default: false
+        type: boolean
+      dtb_only:
+        description: Configure GKI and build DTBs only
+        required: true
+        default: false
+        type: boolean
+      abi_check:
+        description: Build and compare the Android STG ABI representation
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: enuma-gki-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gki:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      ARCH: arm64
+      LLVM: -18
+      LLVM_IAS: 1
+      CROSS_COMPILE: aarch64-linux-gnu-
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 5G
+      CCACHE_COMPILERCHECK: content
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      KERNEL_BRANCH: ${{ inputs.kernel_branch }}
+      ABI_CHECK: ${{ inputs.abi_check }}
+    steps:
+      - name: Free runner disk
+        run: |
+          set -euo pipefail
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Checkout public build sources
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install kernel build tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            bc bison cpio device-tree-compiler flex gcc-aarch64-linux-gnu \
+            binutils-aarch64-linux-gnu clang-18 lld-18 llvm-18 kmod libelf-dev \
+            libssl-dev python3 rsync zstd ccache
+          clang-18 --version | head -1
+          dtc --version
+
+      - name: Cache ccache
+        uses: actions/cache@v4
+        with:
+          path: ${{ github.workspace }}/.ccache
+          key: ccache-${{ runner.os }}-llvm18-${{ inputs.kernel_branch }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ runner.os }}-llvm18-${{ inputs.kernel_branch }}-
+
+      - name: Install STG ABI dependencies
+        if: inputs.abi_check
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            cmake libdw-dev libelf-dev libjemalloc-dev libprotobuf-dev \
+            libxml2-dev protobuf-compiler dwarves
+          pahole --version
+
+      - name: Build Android STG ABI tools
+        if: inputs.abi_check
+        run: |
+          set -euo pipefail
+          git clone --depth=1 --branch android-14.0.0_r63 \
+            https://android.googlesource.com/platform/external/stg stg-source
+          cmake -S stg-source -B stg-build -DCMAKE_BUILD_TYPE=Release
+          cmake --build stg-build --parallel "$(nproc)"
+          test -x stg-build/stg
+          test -x stg-build/stgdiff
+
+      - name: Checkout Android Common Kernel
+        run: |
+          set -euo pipefail
+          test "$KERNEL_BRANCH" = android15-6.6 || { echo "::error::only android15-6.6 is supported by this workflow"; exit 1; }
+          git init -q kernel
+          git -C kernel fetch --depth=1 https://android.googlesource.com/kernel/common ae01bac6d1d443381b039cd00c15a94501dd6c94
+          git -C kernel checkout -q --detach FETCH_HEAD
+          test "$(git -C kernel rev-parse HEAD)" = ae01bac6d1d443381b039cd00c15a94501dd6c94
+          git -C kernel rev-parse HEAD | tee kernel-sha.txt
+
+      - name: Verify public source checksums
+        run: sha256sum --strict -c gki/source-sha256.txt
+
+      - name: Apply enuma overlay
+        run: bash gki/apply.sh
+
+      - name: Quick source checks only
+        if: inputs.checks_only
+        working-directory: kernel
+        run: |
+          set -euo pipefail
+          git diff --check
+          scripts/checkpatch.pl --no-tree --strict -f ../overlay/drivers/input/touchscreen/novatek_nt36523/nt36523.c
+          scripts/checkpatch.pl --no-tree --strict -f ../overlay/drivers/power/supply/bq2597x_monitor.c
+          if grep -Eq 'regmap_(write|update_bits)|i2c_smbus_write|i2c_transfer' ../overlay/drivers/power/supply/bq2597x_monitor.c; then
+            echo '::error::BQ2597x monitor must remain read-only'
+            exit 1
+          fi
+          scripts/checkpatch.pl --no-tree --strict -f ../overlay/drivers/power/supply/smb5_monitor.c
+          scripts/checkpatch.pl --no-tree --strict -f ../overlay/drivers/input/misc/xiaomi_keyboard.c
+          if grep -Eq 'regmap_(write|update_bits)|regmap_bulk_write|i2c_smbus_write|i2c_transfer|request_irq|devm_request_threaded_irq' ../overlay/drivers/power/supply/smb5_monitor.c; then
+            echo '::error::SMB5 monitor must remain read-only'
+            exit 1
+          fi
+
+      - name: Configure enuma GKI
+        if: ${{ !inputs.checks_only }}
+        working-directory: kernel
+        run: |
+          set -euo pipefail
+          export KBUILD_BUILD_USER=actions KBUILD_BUILD_HOST=github
+          make O=out ARCH="$ARCH" LLVM="$LLVM" LLVM_IAS="$LLVM_IAS" CROSS_COMPILE="$CROSS_COMPILE" gki_defconfig
+          cp out/.config out/.config.gki-base
+          KCONFIG_CONFIG=out/.config scripts/kconfig/merge_config.sh -m -r -y \
+            out/.config.gki-base arch/arm64/configs/enuma_gki.fragment
+          make O=out ARCH="$ARCH" LLVM="$LLVM" LLVM_IAS="$LLVM_IAS" CROSS_COMPILE="$CROSS_COMPILE" olddefconfig
+          grep -E '^CONFIG_(TOUCHSCREEN_NOVATEK_NT36523_SPI|BATTERY_BQ27XXX|BATTERY_BQ27XXX_I2C|BATTERY_XIAOMI_DUAL_BQ27Z561|CHARGER_XIAOMI_BQ2597X_MONITOR|CHARGER_XIAOMI_SMB5_MONITOR|INPUT_XIAOMI_KEYBOARD|DRM_MSM|SCSI_UFS_QCOM|MHI_BUS|QCOM_IPA|RMNET|EFI)' out/.config || true
+          if grep -q '^CONFIG_EFI_STUB=y' out/.config; then
+            echo '::error::EFI_STUB remained enabled; Xiaomi ABL needs raw Image'
+            exit 1
+          fi
+          if [ "$ABI_CHECK" = "true" ]; then
+            grep -qxF CONFIG_DEBUG_INFO_BTF_MODULES=y out/.config || {
+              echo "::error::ABI check requires CONFIG_DEBUG_INFO_BTF_MODULES=y"
+              exit 1
+            }
+          fi
+          for required in \
+            CONFIG_ARCH_QCOM=y \
+            CONFIG_PSTORE_RAM=y \
+            CONFIG_PSTORE_CONSOLE=y \
+            CONFIG_TOUCHSCREEN_NOVATEK_NT36523_SPI=m \
+            CONFIG_BATTERY_BQ27XXX=m \
+            CONFIG_BATTERY_BQ27XXX_I2C=m \
+            CONFIG_BATTERY_XIAOMI_DUAL_BQ27Z561=m \
+            CONFIG_CHARGER_XIAOMI_BQ2597X_MONITOR=m \
+            CONFIG_CHARGER_XIAOMI_SMB5_MONITOR=m \
+            CONFIG_INPUT_XIAOMI_KEYBOARD=m \
+            CONFIG_FINGERPRINT_GOODIX=m \
+            CONFIG_MHI_BUS=m \
+            CONFIG_QCOM_IPA=m \
+            CONFIG_RMNET=m; do
+            grep -qxF "$required" out/.config || { echo "::error::missing config: $required"; exit 1; }
+          done
+
+      - name: Build kernel and DTBs
+        if: ${{ !inputs.checks_only && !inputs.dtb_only }}
+        working-directory: kernel
+        run: |
+          set -euo pipefail
+          mkdir -p "$CCACHE_DIR"
+          make O=out ARCH="$ARCH" LLVM="$LLVM" LLVM_IAS="$LLVM_IAS" CROSS_COMPILE="$CROSS_COMPILE" CC="ccache clang-18" -j"$(nproc)" Image Image.gz dtbs
+          ccache -s | head -12
+          test -s out/arch/arm64/boot/Image
+          test -s out/arch/arm64/boot/Image.gz
+          test -s out/arch/arm64/boot/dts/qcom/sm8250-xiaomi-enuma.dtb
+          python3 - <<'PY'
+          from pathlib import Path
+          image = Path('out/arch/arm64/boot/Image').read_bytes()[:128]
+          if image[:2] == b'MZ' or b'ARMd' not in image:
+              raise SystemExit('Image is not a raw arm64 Image; EFI PE output is not accepted')
+          print('raw Image verified: ARMd magic present')
+          PY
+
+      - name: Build DTBs only
+        if: inputs.dtb_only
+        working-directory: kernel
+        run: |
+          set -euo pipefail
+          make O=out ARCH="$ARCH" LLVM="$LLVM" LLVM_IAS="$LLVM_IAS" CROSS_COMPILE="$CROSS_COMPILE" -j"$(nproc)" dtbs
+          dtb=out/arch/arm64/boot/dts/qcom/sm8250-xiaomi-enuma.dtb
+          test -s "$dtb"
+          dtc -I dtb -O dts -o "$GITHUB_WORKSPACE/enuma-compiled.dts" "$dtb"
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          import re
+          dts = (Path(os.environ["GITHUB_WORKSPACE"]) / "enuma-compiled.dts").read_text()
+          if "novatek,NVT-ts-spi" not in dts:
+              raise SystemExit("enuma touch node missing")
+          for label in ('label = "bms_master";', 'label = "bms_slave";'):
+              if label not in dts:
+                  raise SystemExit(f"missing stable fuel-gauge name: {label}")
+          if 'compatible = "xiaomi,dual-FuelGauge";' not in dts:
+              raise SystemExit("dual fuel-gauge aggregator node missing")
+          for compatible in ('ti,bq2597x-master', 'ti,bq2597x-slave'):
+              if compatible not in dts:
+                  raise SystemExit(f"missing read-only BQ2597x node: {compatible}")
+          if 'compatible = "xiaomi,smb5-monitor";' not in dts:
+              raise SystemExit("missing read-only SMB5 monitor node")
+          for node in ("pci@1c10000", "phy@1c16000"):
+              match = re.search(r"\b" + re.escape(node) + r"\s*\{(.*?)\n\s*\};", dts, re.S)
+              if not match or not re.search(r'status\s*=\s*"okay"', match.group(1)):
+                  raise SystemExit(f"{node} is not enabled in the compiled DTB")
+          print("enuma touch node and PCIe2/modem PHY are enabled")
+          PY
+          sha256sum "$dtb" | tee "$GITHUB_WORKSPACE/dtb-report.txt"
+          grep -A65 -B5 'touchscreen@0' "$GITHUB_WORKSPACE/enuma-compiled.dts"
+
+      - name: Build and stage modules
+        if: ${{ inputs.build_modules && !inputs.checks_only && !inputs.dtb_only }}
+        working-directory: kernel
+        run: |
+          set -euo pipefail
+          make O=out ARCH="$ARCH" LLVM="$LLVM" LLVM_IAS="$LLVM_IAS" CROSS_COMPILE="$CROSS_COMPILE" CC="ccache clang-18" -j"$(nproc)" modules
+          display_root="$GITHUB_WORKSPACE/display-drivers"
+          make O=out ARCH="$ARCH" LLVM="$LLVM" LLVM_IAS="$LLVM_IAS" CROSS_COMPILE="$CROSS_COMPILE" \
+            CC="ccache clang-18" -j"$(nproc)" M="$display_root/msm" \
+            DISPLAY_ROOT="$display_root" KERNEL_SRC="$PWD" KERNEL_ROOT="$PWD" \
+            CONFIG_DRM_MSM=m CONFIG_DRM_MSM_SDE=y CONFIG_DRM_MSM_DSI=y CONFIG_QCOM_MDSS_PLL=y \
+            CONFIG_DSI_PARSER=y CONFIG_DRM_MSM_DP=n CONFIG_DRM_MSM_HDMI=n CONFIG_DRM_SDE_WB=n \
+            CONFIG_DRM_SDE_RSC=n CONFIG_DRM_SDE_VM=n CONFIG_MSM_SDE_ROTATOR=n CONFIG_HDCP_QSEECOM=n \
+            CONFIG_DRM_SDE_CESTA=n CONFIG_DRM_SDE_ROI_MISR=n CONFIG_DRM_MSM_LEASE=n \
+            CONFIG_SDE_ACK66_COMPAT=y KBUILD_EXTRA_SYMBOLS= modules
+          test -s "$display_root/msm/msm_drm.ko"
+          out/scripts/sign-file sha1 out/certs/signing_key.pem out/certs/signing_key.x509 "$display_root/msm/msm_drm.ko"
+          kgsl_root="$GITHUB_WORKSPACE/kgsl-driver"
+          make O=out ARCH="$ARCH" LLVM="$LLVM" LLVM_IAS="$LLVM_IAS" CROSS_COMPILE="$CROSS_COMPILE" \
+            CC="ccache clang-18" -j"$(nproc)" M="$kgsl_root" \
+            KGSL_PATH="$kgsl_root" KERNEL_SRC="$PWD" CONFIG_QCOM_KGSL=m CONFIG_ARCH_KONA=y \
+            KCFLAGS="-I$kgsl_root/compat/include" KBUILD_EXTRA_SYMBOLS= modules
+          test -s "$kgsl_root/msm_kgsl.ko"
+          out/scripts/sign-file sha1 out/certs/signing_key.pem out/certs/signing_key.x509 "$kgsl_root/msm_kgsl.ko"
+          mkdir -p out/enuma-external
+          cp "$kgsl_root/msm_kgsl.ko" out/enuma-external/
+          cp "$display_root/msm/msm_drm.ko" out/enuma-external/
+          release=$(make -s O=out ARCH="$ARCH" LLVM="$LLVM" kernelrelease)
+          test ! -e "$GITHUB_WORKSPACE/modules"
+          make O=out ARCH="$ARCH" LLVM="$LLVM" LLVM_IAS="$LLVM_IAS" CROSS_COMPILE="$CROSS_COMPILE" \
+            modules_install INSTALL_MOD_PATH="$GITHUB_WORKSPACE/modules" INSTALL_MOD_STRIP=1
+          install -D -m 0644 out/enuma-external/msm_drm.ko "$GITHUB_WORKSPACE/modules/lib/modules/$release/extra/msm_drm.ko"
+          install -D -m 0644 out/enuma-external/msm_kgsl.ko "$GITHUB_WORKSPACE/modules/lib/modules/$release/extra/msm_kgsl.ko"
+          depmod -b "$GITHUB_WORKSPACE/modules" "$release"
+          tar -C "$GITHUB_WORKSPACE/modules" -cJf "$GITHUB_WORKSPACE/enuma-vendor-modules.tar.xz" .
+          sha256sum "$GITHUB_WORKSPACE/enuma-vendor-modules.tar.xz"
+
+      - name: Verify module CRC against symvers
+        if: ${{ inputs.build_modules && !inputs.checks_only && !inputs.dtb_only }}
+        working-directory: kernel
+        run: |
+          set -euo pipefail
+          python3 "$GITHUB_WORKSPACE/gki/crc_check.py" "$GITHUB_WORKSPACE/kernel" | tee "$GITHUB_WORKSPACE/module-crc-report.txt"
+
+      - name: Run Android STG ABI comparison
+        if: ${{ inputs.abi_check && !inputs.checks_only && !inputs.dtb_only }}
+        working-directory: kernel
+        run: |
+          set -euo pipefail
+          mapfile -t abi_inputs < <(find out -type f \
+            \( -name vmlinux -o -name '*.ko' \) | sort)
+          test "${#abi_inputs[@]}" -gt 10
+          "$GITHUB_WORKSPACE/stg-build/stg" \
+            --elf \
+            --symbols ':android/abi_gki_aarch64 | :android/abi_gki_aarch64_qcom' \
+            "${abi_inputs[@]}" \
+            --output "$GITHUB_WORKSPACE/enuma-abi.stg"
+          test -s "$GITHUB_WORKSPACE/enuma-abi.stg"
+          grep -q 'name: "module_layout"' "$GITHUB_WORKSPACE/enuma-abi.stg"
+          "$GITHUB_WORKSPACE/stg-build/stg" \
+            --stg android/abi_gki_aarch64.stg \
+            --symbols ':android/abi_gki_aarch64 | :android/abi_gki_aarch64_qcom' \
+            --output "$GITHUB_WORKSPACE/gki-baseline-filtered.stg"
+          test -s "$GITHUB_WORKSPACE/gki-baseline-filtered.stg"
+          grep -q 'name: "module_layout"' "$GITHUB_WORKSPACE/gki-baseline-filtered.stg"
+          set +e
+          "$GITHUB_WORKSPACE/stg-build/stgdiff" \
+            --stg "$GITHUB_WORKSPACE/gki-baseline-filtered.stg" \
+            "$GITHUB_WORKSPACE/enuma-abi.stg" \
+            --ignore symbol_type_presence \
+            --ignore type_declaration_status \
+            --ignore primitive_type_encoding \
+            --ignore member_size \
+            --ignore enum_underlying_type \
+            --ignore qualifier \
+            --ignore linux_symbol_crc \
+            --ignore interface_addition \
+            --ignore type_definition_addition \
+            --format short \
+            --output "$GITHUB_WORKSPACE/abi-stg-report.txt"
+          rc=$?
+          set -e
+          cat "$GITHUB_WORKSPACE/abi-stg-report.txt" || true
+          sha256sum "$GITHUB_WORKSPACE/enuma-abi.stg" > "$GITHUB_WORKSPACE/abi-stg-sha256.txt"
+          if [ "$rc" -ne 0 ]; then
+            echo "::error::STG ABI differences or tool failure (rc=$rc)"
+            exit "$rc"
+          fi
+
+      - name: Run source and artifact checks
+        if: ${{ !inputs.checks_only && !inputs.dtb_only }}
+        working-directory: kernel
+        run: |
+          set -euo pipefail
+          git diff --check
+          scripts/checkpatch.pl --no-tree --strict -f drivers/input/touchscreen/novatek_nt36523/nt36523.c
+          scripts/checkpatch.pl --no-tree --strict -f drivers/power/supply/xiaomi_dual_bq27z561.c
+          scripts/checkpatch.pl --no-tree --strict -f drivers/power/supply/bq2597x_monitor.c
+          scripts/checkpatch.pl --no-tree --strict -f drivers/power/supply/smb5_monitor.c
+          scripts/checkpatch.pl --no-tree --strict -f drivers/input/misc/xiaomi_keyboard.c
+          {
+            echo "branch=$KERNEL_BRANCH"
+            echo "commit=$(git rev-parse HEAD)"
+            echo "kernelrelease=$(make O=out ARCH=$ARCH LLVM=$LLVM kernelrelease | tail -1)"
+            sha256sum out/arch/arm64/boot/Image out/arch/arm64/boot/Image.gz out/arch/arm64/boot/dts/qcom/sm8250-xiaomi-enuma.dtb
+            grep -E '^CONFIG_(TOUCHSCREEN_NOVATEK_NT36523_SPI|BATTERY_BQ27XXX|BATTERY_BQ27XXX_I2C|DRM_MSM|SCSI_UFS_QCOM|MHI_BUS|QCOM_IPA|RMNET|EFI)' out/.config || true
+          } | tee "$GITHUB_WORKSPACE/build-report.txt"
+
+      - name: Upload kernel and validation artifacts
+        if: ${{ always() && !inputs.checks_only }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: enuma-android15-gki-6.6-${{ github.run_attempt }}
+          retention-days: 14
+          if-no-files-found: warn
+          include-hidden-files: true
+          path: |
+            kernel/out/arch/arm64/boot/Image
+            kernel/out/arch/arm64/boot/Image.gz
+            kernel/out/arch/arm64/boot/dts/qcom/sm8250-xiaomi-enuma.dtb
+            kernel/out/.config
+            kernel/out/Module.symvers
+            kernel/out/vmlinux.symvers
+            module-crc-report.txt
+            enuma-vendor-modules.tar.xz
+            build-report.txt
+            abi-stg-report.txt
+            abi-stg-sha256.txt
+            enuma-abi.stg
+            gki-baseline-filtered.stg
+            dtb-report.txt
+            enuma-compiled.dts
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo '## Android 15 enuma GKI 6.6'
+            echo
+            echo "branch: $KERNEL_BRANCH"
+            echo 'The workflow builds raw Image, Image.gz, enuma DTB and matching signed modules.'
+            echo 'It does not rewrite boot.img, vendor_boot.img or dtbo.img.'
+            [ -f build-report.txt ] && cat build-report.txt || true
+          } >> "$GITHUB_STEP_SUMMARY"

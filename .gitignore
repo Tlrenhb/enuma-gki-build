@@ -1,0 +1,15 @@
+/kernel/
+/modules/
+/stg-source/
+/stg-build/
+/.ccache/
+/*.stg
+/*-report.txt
+/*-sha256.txt
+/kernel-sha.txt
+/*.img
+*.pem
+*.key
+*.p12
+*.bin
+__pycache__/

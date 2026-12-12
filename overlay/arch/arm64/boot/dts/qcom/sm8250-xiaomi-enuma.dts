@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: BSD-3-Clause
+/*
+ * Xiaomi Pad 5 Pro 5G (enuma) device tree.
+ *
+ * The board shares the elish platform description.  Its Android bootloader
+ * board id and CSOT NT36523 panel are the board-specific differences.
+ */
+
+/dts-v1/;
+
+#include "sm8250-xiaomi-elish-common.dtsi"
+
+/ {
+	model = "Xiaomi Pad 5 Pro 5G";
+	compatible = "xiaomi,enuma", "xiaomi,elish", "qcom,sm8250";
+
+	qcom,board-id = <0x2e 0>;
+
+	dual-fuel-gauge {
+		compatible = "xiaomi,dual-FuelGauge";
+	};
+};
+
+&display_panel {
+	compatible = "xiaomi,enuma-csot-nt36523",
+		"xiaomi,elish-csot-nt36523", "novatek,nt36523";
+	status = "okay";
+};
+
+&pcie2 {
+	status = "okay";
+};
+
+&pcie2_phy {
+	vdda-phy-supply = <&vreg_l5a_0p88>;
+	vdda-pll-supply = <&vreg_l9a_1p2>;
+	status = "okay";
+};
+
+&tlmm {
+	nvt_ts_reset_active: nvt-ts-reset-active {
+		mux {
+			pins = "gpio33";
+			function = "gpio";
+		};
+		config {
+			pins = "gpio33";
+			drive-strength = <8>;
+			bias-pull-up;
+		};
+	};
+
+	nvt_ts_reset_suspend: nvt-ts-reset-suspend {
+		mux {
+			pins = "gpio33";
+			function = "gpio";
+		};
+		config {
+			pins = "gpio33";
+			drive-strength = <8>;
+			bias-pull-down;
+		};
+	};
+
+	nvt_ts_irq_active: nvt-ts-irq-active {
+		mux {
+			pins = "gpio39";
+			function = "gpio";
+		};
+		config {
+			pins = "gpio39";
+			input-enable;
+			bias-pull-up;
+		};
+	};
+
+	nvt_ts_irq_suspend: nvt-ts-irq-suspend {
+		mux {
+			pins = "gpio39";
+			function = "gpio";
+		};
+		config {
+			pins = "gpio39";
+			input-enable;
+			bias-pull-down;
+		};
+	};
+
+	nvt_ts_cs_suspend: nvt-ts-cs-suspend {
+		mux {
+			pins = "gpio11";
+			function = "gpio";
+		};
+		config {
+			pins = "gpio11";
+			drive-strength = <6>;
+			bias-pull-down;
+			output-low;
+		};
+	};
+};
+
+&spi4 {
+	pinctrl-0 = <&qup_spi4_data_clk &qup_spi4_cs>;
+	pinctrl-1 = <&qup_spi4_data_clk &nvt_ts_cs_suspend>;
+	pinctrl-names = "default", "sleep";
+	status = "okay";
+
+	touchscreen@0 {
+		compatible = "novatek,NVT-ts-spi";
+		reg = <0>;
+		spi-max-frequency = <19200000>;
+		interrupt-parent = <&tlmm>;
+		interrupts = <39 IRQ_TYPE_EDGE_RISING>;
+		novatek,reset-gpios = <&tlmm 33 GPIO_ACTIVE_LOW>;
+		pinctrl-names = "pmx_ts_active", "pmx_ts_suspend";
+		pinctrl-0 = <&nvt_ts_reset_active &nvt_ts_irq_active>;
+		pinctrl-1 = <&nvt_ts_reset_suspend &nvt_ts_irq_suspend>;
+		novatek,swrst-n8-addr = <0x03f0fe>;
+		novatek,spi-rd-fast-addr = <0x03f310>;
+		novatek,fw-name = "novatek_nt36523_k81_fw01.bin";
+	};
+};

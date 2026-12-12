@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-2.0
+config FINGERPRINT_GOODIX
+	tristate "Goodix fingerprint sensor (enuma, platform/TEE)"
+	depends on OF && GPIOLIB && REGULATOR
+	help
+	  Say Y here to enable the Goodix fingerprint sensor on Xiaomi Pad
+	  enuma. This is a platform character-device driver that handles
+	  power/reset/IRQ/netlink; the SPI data path and matching live in the
+	  QSEE TA and userspace HAL.
+
+	  To compile this driver as a module, choose M here: the
+	  module will be called goodix_fp.
