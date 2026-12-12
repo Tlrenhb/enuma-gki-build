@@ -2726,7 +2726,7 @@ diff --git a/arch/arm64/kernel/setup.c b/arch/arm64/kernel/setup.c
 +	if (!board || len < sizeof(*board) || fdt32_to_cpu(*board) != 0x2e)
 +		return;
 +
-+	size = fdt_totalsize(initial_boot_params) + SZ_16K;
++	size = fdt_totalsize(initial_boot_params) + SZ_4K;
 +	fdt = memblock_alloc(size, 8);
 +	if (!fdt) {
 +		pr_warn("enuma: could not allocate a display DT copy\n");
