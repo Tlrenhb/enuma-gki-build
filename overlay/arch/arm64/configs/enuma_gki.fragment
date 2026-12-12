@@ -38,6 +38,9 @@ CONFIG_REGULATOR_QCOM_RPMH_VRM=y
 CONFIG_REGULATOR_QCOM_REFGEN=m
 CONFIG_QCOM_SMEM=y
 CONFIG_QCOM_SMP2P=y
+# QTI SDM composer reads /sys/devices/soc0/{soc_id,machine} to identify the target;
+# without socinfo the composer HAL stalls during init and never registers IComposer.
+CONFIG_QCOM_SOCINFO=y
 CONFIG_QCOM_SCM=y
 CONFIG_ENUMA_QSEECOM=y
 CONFIG_DMABUF_HEAPS_ENUMA_ION=y
