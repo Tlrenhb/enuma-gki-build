@@ -116,7 +116,13 @@ enum subset_part_type {
 	NUM_PARTS_MAX,
 };
 
-#if IS_ENABLED(CONFIG_QCOM_SOCINFO)
+/*
+ * ACK's CONFIG_QCOM_SOCINFO only registers the /sys/devices/soc0/ device; it does
+ * not export the QTI vendor partinfo/feature-code API below. Keep the fallback
+ * stubs so msm_kgsl links and identifies the GPU from hardware registers, while
+ * the display composer still reads soc_id/machine from the socinfo sysfs.
+ */
+#if 0
 uint32_t socinfo_get_id(void);
 uint32_t socinfo_get_serial_number(void);
 const char *socinfo_get_id_string(void);
@@ -184,6 +190,6 @@ int socinfo_get_subpart_info(enum subset_part_type part,
 {
 	return -EINVAL;
 }
-#endif /* CONFIG_QCOM_SOCINFO */
+#endif /* vendor socinfo API stubs */
 
 #endif /* __SOC_QCOM_SOCINFO_H__ */
