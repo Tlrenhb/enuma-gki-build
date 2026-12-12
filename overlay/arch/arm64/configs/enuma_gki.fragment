@@ -45,6 +45,12 @@ CONFIG_QCOM_SCM=y
 CONFIG_ENUMA_QSEECOM=y
 CONFIG_DMABUF_HEAPS_ENUMA_ION=y
 CONFIG_QCOM_APR=m
+# ADSP/SLPI/modem remoteproc + fastrpc: audio HAL needs ADSP, sensors need SLPI,
+# RIL/cnd need modem. Without them system_server blocks on media.audio_policy.
+CONFIG_QCOM_FASTRPC=m
+CONFIG_QCOM_RMTFS_MEM=m
+CONFIG_QCOM_Q6V5_ADSP=m
+CONFIG_QCOM_Q6V5_PAS=m
 CONFIG_QCOM_PDC=y
 CONFIG_QCOM_MPM=y
 CONFIG_QCOM_IOMMU=y

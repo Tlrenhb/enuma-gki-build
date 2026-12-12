@@ -2027,14 +2027,17 @@ index 8236049..ef9d8f6 100644
  };
  
 +/*
-+ * Kona/vendor_boot variant: the live device tree still owns CX, MX, EBI,
-+ * LCX, LMX and GFX through its own ARC regulators, so a display-only power
-+ * controller must expose only the MMCX rails. Sparse on purpose:
-+ * rpmhpd_probe() and rpmhpd_sync_state() skip NULL entries.
++ * Kona/vendor_boot variant: the live device tree still owns CX, MX, EBI and
++ * GFX through its own ARC regulators. Expose MMCX for the display plus
++ * LCX/LMX for the ADSP/SLPI remoteprocs; the enuma fdt fixup disables the
++ * matching lcx.lvl/lmx.lvl ARC regulators so rpmhpd is the sole owner.
++ * Sparse on purpose: rpmhpd_probe() and rpmhpd_sync_state() skip NULL entries.
 + */
 +static struct rpmhpd *sm8250_mmcx_rpmhpds[] = {
 +	[RPMHPD_MMCX] = &mmcx,
 +	[RPMHPD_MMCX_AO] = &mmcx_ao,
++	[RPMHPD_LCX] = &lcx,
++	[RPMHPD_LMX] = &lmx,
 +};
 +
 +static const struct rpmhpd_desc sm8250_mmcx_desc = {
@@ -2726,7 +2729,7 @@ diff --git a/arch/arm64/kernel/setup.c b/arch/arm64/kernel/setup.c
 +	if (!board || len < sizeof(*board) || fdt32_to_cpu(*board) != 0x2e)
 +		return;
 +
-+	size = fdt_totalsize(initial_boot_params) + SZ_4K;
++	size = fdt_totalsize(initial_boot_params) + SZ_16K;
 +	fdt = memblock_alloc(size, 8);
 +	if (!fdt) {
 +		pr_warn("enuma: could not allocate a display DT copy\n");

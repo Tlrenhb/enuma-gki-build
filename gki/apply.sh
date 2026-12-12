@@ -33,6 +33,7 @@ cp overlay/drivers/power/supply/xiaomi_dual_bq27z561.c kernel/drivers/power/supp
 cp overlay/drivers/power/supply/bq2597x_monitor.c kernel/drivers/power/supply/
 cp overlay/drivers/power/supply/smb5_monitor.c kernel/drivers/power/supply/
 for f in \
+  arch/arm64/kernel/enuma_fdt_display.c \
   drivers/dma-buf/heaps/enuma_ion.c \
   drivers/clk/qcom/gcc-sm8250.c \
   drivers/clk/qcom/clk-rpmh.c \
