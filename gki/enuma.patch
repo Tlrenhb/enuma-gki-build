@@ -2022,22 +2022,19 @@ diff --git a/drivers/pmdomain/qcom/rpmhpd.c b/drivers/pmdomain/qcom/rpmhpd.c
 index 8236049..ef9d8f6 100644
 --- a/drivers/pmdomain/qcom/rpmhpd.c
 +++ b/drivers/pmdomain/qcom/rpmhpd.c
-@@ -396,6 +396,25 @@ static const struct rpmhpd_desc sm8250_desc = {
+@@ -396,6 +396,22 @@ static const struct rpmhpd_desc sm8250_desc = {
  	.num_pds = ARRAY_SIZE(sm8250_rpmhpds),
  };
  
 +/*
-+ * Kona/vendor_boot variant: the live device tree still owns CX, MX, EBI and
-+ * GFX through its own ARC regulators. Expose MMCX for the display plus
-+ * LCX/LMX for the ADSP/SLPI remoteprocs; the enuma fdt fixup disables the
-+ * matching lcx.lvl/lmx.lvl ARC regulators so rpmhpd is the sole owner.
-+ * Sparse on purpose: rpmhpd_probe() and rpmhpd_sync_state() skip NULL entries.
++ * Kona/vendor_boot variant: the live device tree still owns CX, MX, EBI,
++ * LCX, LMX and GFX through its own ARC regulators, so a display-only power
++ * controller must expose only the MMCX rails. Sparse on purpose:
++ * rpmhpd_probe() and rpmhpd_sync_state() skip NULL entries.
 + */
 +static struct rpmhpd *sm8250_mmcx_rpmhpds[] = {
 +	[RPMHPD_MMCX] = &mmcx,
 +	[RPMHPD_MMCX_AO] = &mmcx_ao,
-+	[RPMHPD_LCX] = &lcx,
-+	[RPMHPD_LMX] = &lmx,
 +};
 +
 +static const struct rpmhpd_desc sm8250_mmcx_desc = {
@@ -2048,7 +2045,7 @@ index 8236049..ef9d8f6 100644
  /* SM8350 Power domains */
  static struct rpmhpd *sm8350_rpmhpds[] = {
  	[RPMHPD_CX] = &cx_w_mx_parent,
-@@ -571,6 +590,7 @@ static const struct of_device_id rpmhpd_match_table[] = {
+@@ -571,6 +587,7 @@ static const struct of_device_id rpmhpd_match_table[] = {
  	{ .compatible = "qcom,sm6350-rpmhpd", .data = &sm6350_desc },
  	{ .compatible = "qcom,sm8150-rpmhpd", .data = &sm8150_desc },
  	{ .compatible = "qcom,sm8250-rpmhpd", .data = &sm8250_desc },

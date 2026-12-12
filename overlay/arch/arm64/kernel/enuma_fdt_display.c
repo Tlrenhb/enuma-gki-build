@@ -619,9 +619,12 @@ int __init enuma_fdt_bind_display_power(void *fdt)
 	if (ret)
 		return ret;
 
-	ret = enuma_fdt_bind_remoteproc(fdt, rpmhpd_phandle);
-	if (ret)
-		return ret;
+	/* TEMP isolation: remoteproc DT injection disabled to bisect early crash. */
+	if (0) {
+		ret = enuma_fdt_bind_remoteproc(fdt, rpmhpd_phandle);
+		if (ret)
+			return ret;
+	}
 
 	pr_info("enuma: SDE -> MDSS_GDSC -> MMCX (rpmhpd), legacy mmcx ARC regulator disabled\n");
 	return 0;
