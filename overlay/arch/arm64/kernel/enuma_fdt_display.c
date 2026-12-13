@@ -333,10 +333,12 @@ static int __init enuma_fdt_add_pas(void *fdt, const char *name, const char *com
 	fdt32_t regv[2], girq[4], gmbox[3], pid[1];
 	int ret;
 
-	ret = enuma_fdt_add_node(fdt, "/soc", name);
+	/* Transform the existing vendor pil-tz node in place (avoids a second
+	 * platform device claiming the same reg, which blocked driver match). */
+	snprintf(path, sizeof(path), "/soc/%s", name);
+	ret = fdt_path_offset(fdt, path);
 	if (ret < 0)
 		return ret;
-	snprintf(path, sizeof(path), "/soc/%s", name);
 
 	irqs[0] = cpu_to_fdt32(pdc); irqs[1] = cpu_to_fdt32(pdc_irq); irqs[2] = level;
 	irqs[3] = cpu_to_fdt32(smp2p_in); irqs[4] = cpu_to_fdt32(0); irqs[5] = edge;
@@ -446,12 +448,12 @@ static int __init enuma_fdt_bind_remoteproc(void *fdt, u32 rpmhpd_phandle)
 			return ret;
 	}
 
-	ret = enuma_fdt_add_pas(fdt, "remoteproc@17300000", "qcom,sm8250-adsp-pas",
+	ret = enuma_fdt_add_pas(fdt, "qcom,lpass@17300000", "qcom,sm8250-adsp-pas",
 				0x17300000, 0x100, pdc, 6, adsp_in, adsp_out,
 				rpmhcc, rpmhpd_phandle, qmp, adsp_mem, ipcc,
 				IPCC_CLIENT_LPASS, 2, "adsp");
 	if (!ret)
-		ret = enuma_fdt_add_pas(fdt, "remoteproc@5c00000", "qcom,sm8250-slpi-pas",
+		ret = enuma_fdt_add_pas(fdt, "qcom,ssc@5c00000", "qcom,sm8250-slpi-pas",
 					0x05c00000, 0x4000, pdc, 9, slpi_in, slpi_out,
 					rpmhcc, rpmhpd_phandle, qmp, slpi_mem, ipcc,
 					IPCC_CLIENT_SLPI, 3, "slpi");
