@@ -17365,3 +17365,24 @@ diff --git a/drivers/soc/qcom/llcc-qcom.c b/drivers/soc/qcom/llcc-qcom.c
  	{ .compatible = "qcom,sc7180-llcc", .data = &sc7180_cfg },
  	{ .compatible = "qcom,sc7280-llcc", .data = &sc7280_cfg },
  	{ .compatible = "qcom,sc8180x-llcc", .data = &sc8180x_cfg },
+diff --git a/drivers/remoteproc/qcom_q6v5_pas.c b/drivers/remoteproc/qcom_q6v5_pas.c
+--- a/drivers/remoteproc/qcom_q6v5_pas.c
++++ b/drivers/remoteproc/qcom_q6v5_pas.c
+@@ -850,7 +850,7 @@
+ 	.firmware_name = "adsp.mdt",
+ 	.pas_id = 1,
+ 	.minidump_id = 5,
+-	.auto_boot = true,
++	.auto_boot = false,
+ 	.proxy_pd_names = (char*[]){
+ 		"lcx",
+ 		"lmx",
+@@ -1124,7 +1124,7 @@
+ 		.crash_reason_smem = 424,
+ 		.firmware_name = "slpi.mdt",
+ 		.pas_id = 12,
+-		.auto_boot = true,
++		.auto_boot = false,
+ 		.proxy_pd_names = (char*[]){
+ 			"lcx",
+ 			"lmx",
