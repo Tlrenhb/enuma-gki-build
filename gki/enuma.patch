@@ -17386,3 +17386,19 @@ diff --git a/drivers/remoteproc/qcom_q6v5_pas.c b/drivers/remoteproc/qcom_q6v5_p
  		.proxy_pd_names = (char*[]){
  			"lcx",
  			"lmx",
+diff --git a/drivers/remoteproc/qcom_q6v5_pas.c b/drivers/remoteproc/qcom_q6v5_pas.c
+--- a/drivers/remoteproc/qcom_q6v5_pas.c
++++ b/drivers/remoteproc/qcom_q6v5_pas.c
+@@ -655,9 +655,12 @@
+ 	int ret;
++	pr_info("enuma_dbg: adsp_probe enter %s\n", pdev->name);
+ 
+ 	desc = of_device_get_match_data(&pdev->dev);
++	pr_info("enuma_dbg: adsp_probe desc=%p\n", desc);
+ 	if (!desc)
+ 		return -EINVAL;
+ 
+ 	if (!qcom_scm_is_available())
+ 		return -EPROBE_DEFER;
++	pr_info("enuma_dbg: adsp_probe passed scm check\n");
+ 
