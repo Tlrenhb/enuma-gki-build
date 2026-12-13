@@ -327,8 +327,9 @@ static int __init enuma_fdt_add_pas(void *fdt, const char *name, const char *com
 {
 	char path[ENUMA_PATH_LEN], gpath[ENUMA_PATH_LEN];
 	const fdt32_t edge = cpu_to_fdt32(1);	/* IRQ_TYPE_EDGE_RISING */
+	(void)rpmhpd;
 	const fdt32_t level = cpu_to_fdt32(4);	/* IRQ_TYPE_LEVEL_HIGH */
-	fdt32_t irqs[15], domains[4], clock[2], memory[1], qmp_ref[1], smem[2];
+	fdt32_t irqs[15], clock[2], memory[1], qmp_ref[1], smem[2];
 	fdt32_t regv[2], girq[4], gmbox[3], pid[1];
 	int ret;
 
@@ -342,8 +343,6 @@ static int __init enuma_fdt_add_pas(void *fdt, const char *name, const char *com
 	irqs[6] = cpu_to_fdt32(smp2p_in); irqs[7] = cpu_to_fdt32(1); irqs[8] = edge;
 	irqs[9] = cpu_to_fdt32(smp2p_in); irqs[10] = cpu_to_fdt32(2); irqs[11] = edge;
 	irqs[12] = cpu_to_fdt32(smp2p_in); irqs[13] = cpu_to_fdt32(3); irqs[14] = edge;
-	domains[0] = cpu_to_fdt32(rpmhpd); domains[1] = cpu_to_fdt32(RPMHPD_LCX);
-	domains[2] = cpu_to_fdt32(rpmhpd); domains[3] = cpu_to_fdt32(RPMHPD_LMX);
 	clock[0] = cpu_to_fdt32(rpmhcc); clock[1] = cpu_to_fdt32(RPMH_CXO_CLK);
 	memory[0] = cpu_to_fdt32(mem);
 	qmp_ref[0] = cpu_to_fdt32(qmp);
@@ -358,8 +357,6 @@ static int __init enuma_fdt_add_pas(void *fdt, const char *name, const char *com
 			ENUMA_STR("interrupt-names", "wdog\0fatal\0ready\0handover\0stop-ack"),
 			{ "clocks", clock, sizeof(clock) },
 			ENUMA_STR("clock-names", "xo"),
-			{ "power-domains", domains, sizeof(domains) },
-			ENUMA_STR("power-domain-names", "lcx\0lmx"),
 			{ "memory-region", memory, sizeof(memory) },
 			{ "qcom,qmp", qmp_ref, sizeof(qmp_ref) },
 			{ "qcom,smem-states", smem, sizeof(smem) },
@@ -445,17 +442,6 @@ static int __init enuma_fdt_bind_remoteproc(void *fdt, u32 rpmhpd_phandle)
 
 		ret = enuma_fdt_set_props(fdt, "/soc/qcom,qmp-aop@c300000",
 					  props, ARRAY_SIZE(props));
-		if (ret)
-			return ret;
-	}
-
-	/* Hand LCX/LMX to rpmhpd: disable the vendor ARC regulators. */
-	{
-		const struct enuma_dt_prop dis[] = { ENUMA_STR("status", "disabled") };
-
-		ret = enuma_fdt_set_props(fdt, ENUMA_RSC_PATH "/rpmh-regulator-lcxlvl", dis, 1);
-		if (!ret)
-			ret = enuma_fdt_set_props(fdt, ENUMA_RSC_PATH "/rpmh-regulator-lmxlvl", dis, 1);
 		if (ret)
 			return ret;
 	}
