@@ -446,6 +446,17 @@ static int __init enuma_fdt_bind_remoteproc(void *fdt, u32 rpmhpd_phandle)
 			return ret;
 	}
 
+	/* Disable the vendor pil-tz nodes so the PAS nodes own the reg resources. */
+	{
+		const struct enuma_dt_prop dis[] = { ENUMA_STR("status", "disabled") };
+
+		ret = enuma_fdt_set_props(fdt, "/soc/qcom,lpass@17300000", dis, 1);
+		if (!ret)
+			ret = enuma_fdt_set_props(fdt, "/soc/qcom,ssc@5c00000", dis, 1);
+		if (ret)
+			return ret;
+	}
+
 	ret = enuma_fdt_add_pas(fdt, "remoteproc@17300000", "qcom,sm8250-adsp-pas",
 				0x17300000, 0x100, pdc, 6, adsp_in, adsp_out,
 				rpmhcc, rpmhpd_phandle, qmp, adsp_mem, ipcc,
