@@ -29,7 +29,10 @@
 #include <linux/init.h>
 #include <linux/kernel.h>
 #include <linux/libfdt.h>
+#include <linux/of_device.h>
+#include <linux/platform_device.h>
 #include <linux/string.h>
+#include <linux/workqueue.h>
 
 #include <dt-bindings/clock/qcom,dispcc-sm8250.h>
 #include <dt-bindings/power/qcom,rpmhpd.h>
@@ -41,6 +44,79 @@
 #define ENUMA_SDE_PATH		"/soc/qcom,mdss_mdp@ae00000"
 #define ENUMA_DISPCC_PATH	"/soc/qcom,dispcc@af00000"
 #define ENUMA_RSC_PATH		"/soc/rsc@18200000"
+
+/*
+ * The remoteproc module stack is loaded by the ramdisk init long after the
+ * initcalls have run, so a plain initcall can never observe whether
+ * qcom_q6v5_pas bound to the ADSP/SLPI nodes.  When enuma_pas_report=1 this
+ * walks the platform bus from a delayed work item once the modules are in,
+ * and prints the device state plus every registered driver that would match.
+ */
+static bool enuma_pas_report_enable;
+
+static int __init enuma_pas_report_setup(char *str)
+{
+	enuma_pas_report_enable = true;
+	return 1;
+}
+__setup("enuma_pas_report", enuma_pas_report_setup);
+
+static const struct of_device_id enuma_pas_report_ids[] = {
+	{ .compatible = "qcom,sm8250-adsp-pas" },
+	{ .compatible = "qcom,sm8250-slpi-pas" },
+	{ }
+};
+
+static int enuma_pas_report_drv(struct device_driver *drv, void *data)
+{
+	struct device *dev = data;
+
+	if (of_driver_match_device(dev, drv))
+		pr_emerg("enuma_dbg: %s -> would match driver '%s'\n",
+			 dev_name(dev), drv->name);
+	return 0;
+}
+
+static int enuma_pas_report_dev(struct device *dev, void *data)
+{
+	struct platform_device *pdev = to_platform_device(dev);
+	const char *compat = NULL;
+
+	if (!strstr(pdev->name, "lpass") && !strstr(pdev->name, "ssc") &&
+	    !strstr(pdev->name, "17300000") && !strstr(pdev->name, "5c00000"))
+		return 0;
+
+	if (dev->of_node)
+		compat = of_get_property(dev->of_node, "compatible", NULL);
+	pr_emerg("enuma_dbg: dev '%s' driver=%s of_node=%s compat=%s override=%s can_match=%d\n",
+		 pdev->name,
+		 dev->driver ? dev->driver->name : "(none)",
+		 dev->of_node ? "yes" : "no",
+		 compat ? compat : "(none)",
+		 pdev->driver_override ? pdev->driver_override : "(none)",
+		 dev->can_match);
+	pr_emerg("enuma_dbg: dev '%s' pas-probe-table=%s\n", pdev->name,
+		 dev->of_node && of_match_node(enuma_pas_report_ids, dev->of_node) ?
+		 "hit" : "miss");
+	bus_for_each_drv(dev->bus, NULL, dev, enuma_pas_report_drv);
+	return 0;
+}
+
+static void enuma_pas_report_work(struct work_struct *work)
+{
+	bus_for_each_dev(&platform_bus_type, NULL, NULL, enuma_pas_report_dev);
+}
+
+static DECLARE_DELAYED_WORK(enuma_pas_report, enuma_pas_report_work);
+
+static int __init enuma_pas_report_init(void)
+{
+	if (!enuma_pas_report_enable)
+		return 0;
+	schedule_delayed_work(&enuma_pas_report, 20 * HZ);
+	return 0;
+}
+late_initcall(enuma_pas_report_init);
 
 #define ENUMA_SUPPLY_NODE	"qcom,platform-supply-entries"
 #define ENUMA_RPMHPD_NODE	"power-controller"
