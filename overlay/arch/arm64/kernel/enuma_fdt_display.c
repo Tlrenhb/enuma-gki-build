@@ -31,6 +31,7 @@
 #include <linux/libfdt.h>
 #include <linux/of_device.h>
 #include <linux/platform_device.h>
+#include <linux/slab.h>
 #include <linux/string.h>
 #include <linux/workqueue.h>
 
@@ -64,8 +65,46 @@ __setup("enuma_pas_report", enuma_pas_report_setup);
 static const struct of_device_id enuma_pas_report_ids[] = {
 	{ .compatible = "qcom,sm8250-adsp-pas" },
 	{ .compatible = "qcom,sm8250-slpi-pas" },
+	{ .compatible = "qcom,sm6115-adsp-pas" },
 	{ }
 };
+
+static bool enuma_pas_report_target(const char *name)
+{
+	return strstr(name, "lpass") || strstr(name, "ssc") ||
+	       strstr(name, "17300000") || strstr(name, "5c00000");
+}
+
+/*
+ * 0: upstream sm8250 ADSP resource, i.e. with the LCX/LMX proxy power
+ *    domains the driver names in adsp_data.proxy_pd_names.
+ * 1: sm6115 ADSP resource, which is identical apart from having no proxy
+ *    power domains, so the node binds without an rpmhpd LCX/LMX provider.
+ */
+static int enuma_pas_mode;
+
+static int __init enuma_pas_mode_setup(char *str)
+{
+	enuma_pas_mode = (str && str[0] == '1') ? 1 : 0;
+	return 1;
+}
+__setup("enuma_pas_mode", enuma_pas_mode_setup);
+
+/*
+ * Actively retry the ADSP/SLPI bind once the module stack is in.  This covers
+ * the two silent ways the platform bus can leave the node unbound: a stale
+ * driver_override (platform_match() then only compares names and never looks
+ * at the OF table) and a probe that failed before the driver core armed its
+ * deferred list.  Clearing the override needs no root when done from here.
+ */
+static bool enuma_pas_kick_enable;
+
+static int __init enuma_pas_kick_setup(char *str)
+{
+	enuma_pas_kick_enable = true;
+	return 1;
+}
+__setup("enuma_pas_kick", enuma_pas_kick_setup);
 
 static int enuma_pas_report_drv(struct device_driver *drv, void *data)
 {
@@ -82,8 +121,7 @@ static int enuma_pas_report_dev(struct device *dev, void *data)
 	struct platform_device *pdev = to_platform_device(dev);
 	const char *compat = NULL;
 
-	if (!strstr(pdev->name, "lpass") && !strstr(pdev->name, "ssc") &&
-	    !strstr(pdev->name, "17300000") && !strstr(pdev->name, "5c00000"))
+	if (!enuma_pas_report_target(pdev->name))
 		return 0;
 
 	if (dev->of_node)
@@ -102,8 +140,30 @@ static int enuma_pas_report_dev(struct device *dev, void *data)
 	return 0;
 }
 
+static int enuma_pas_report_kick(struct device *dev, void *data)
+{
+	struct platform_device *pdev = to_platform_device(dev);
+	int ret;
+
+	if (!enuma_pas_report_target(pdev->name))
+		return 0;
+	if (pdev->driver_override) {
+		pr_emerg("enuma_dbg: dev '%s' clearing driver_override '%s'\n",
+			 pdev->name, pdev->driver_override);
+		kfree(pdev->driver_override);
+		pdev->driver_override = NULL;
+	}
+	ret = device_attach(dev);
+	pr_emerg("enuma_dbg: dev '%s' device_attach=%d driver=%s\n", pdev->name,
+		 ret, dev->driver ? dev->driver->name : "(none)");
+	return 0;
+}
+
 static void enuma_pas_report_work(struct work_struct *work)
 {
+	if (enuma_pas_kick_enable)
+		bus_for_each_dev(&platform_bus_type, NULL, NULL,
+				 enuma_pas_report_kick);
 	bus_for_each_dev(&platform_bus_type, NULL, NULL, enuma_pas_report_dev);
 }
 
@@ -396,6 +456,7 @@ static int __init enuma_fdt_phandle(void *fdt, const char *path, u32 *phandle)
 }
 
 static int __init enuma_fdt_add_pas(void *fdt, const char *name, const char *compat,
+				    bool want_pds,
 				    u32 reg, u32 reg_len, u32 pdc, u32 pdc_irq,
 				    u32 smp2p_in, u32 smp2p_out, u32 rpmhcc,
 				    u32 rpmhpd, u32 qmp, u32 mem, u32 ipcc,
@@ -403,9 +464,8 @@ static int __init enuma_fdt_add_pas(void *fdt, const char *name, const char *com
 {
 	char path[ENUMA_PATH_LEN], gpath[ENUMA_PATH_LEN];
 	const fdt32_t edge = cpu_to_fdt32(1);	/* IRQ_TYPE_EDGE_RISING */
-	(void)rpmhpd;
 	const fdt32_t level = cpu_to_fdt32(4);	/* IRQ_TYPE_LEVEL_HIGH */
-	fdt32_t irqs[15], clock[2], memory[1], qmp_ref[1], smem[2];
+	fdt32_t irqs[15], clock[2], memory[1], qmp_ref[1], smem[2], domains[4];
 	fdt32_t regv[2], girq[4], gmbox[3], pid[1];
 	int ret;
 
@@ -426,6 +486,8 @@ static int __init enuma_fdt_add_pas(void *fdt, const char *name, const char *com
 	qmp_ref[0] = cpu_to_fdt32(qmp);
 	smem[0] = cpu_to_fdt32(smp2p_out); smem[1] = cpu_to_fdt32(0);
 	regv[0] = cpu_to_fdt32(reg); regv[1] = cpu_to_fdt32(reg_len);
+	domains[0] = cpu_to_fdt32(rpmhpd); domains[1] = cpu_to_fdt32(RPMHPD_LCX);
+	domains[2] = cpu_to_fdt32(rpmhpd); domains[3] = cpu_to_fdt32(RPMHPD_LMX);
 
 	{
 		const struct enuma_dt_prop props[] = {
@@ -442,6 +504,24 @@ static int __init enuma_fdt_add_pas(void *fdt, const char *name, const char *com
 			ENUMA_STR("status", "okay"),
 		};
 		ret = enuma_fdt_set_props(fdt, path, props, ARRAY_SIZE(props));
+		if (ret)
+			return ret;
+	}
+
+	/*
+	 * qcom_q6v5_pas names these in adsp_data.proxy_pd_names and attaches
+	 * them through the consumer's power-domain-names.  adsp_pds_attach()
+	 * fails with a bare -EINVAL when they are absent and adsp_probe()
+	 * bails out through free_rproc() without logging, so a node without
+	 * them looks exactly like a device that never probed.
+	 */
+	if (want_pds) {
+		const struct enuma_dt_prop pd_props[] = {
+			{ "power-domains", domains, sizeof(domains) },
+			ENUMA_STR("power-domain-names", "lcx\0lmx"),
+		};
+
+		ret = enuma_fdt_set_props(fdt, path, pd_props, ARRAY_SIZE(pd_props));
 		if (ret)
 			return ret;
 	}
@@ -471,6 +551,8 @@ static int __init enuma_fdt_bind_remoteproc(void *fdt, u32 rpmhpd_phandle)
 {
 	u32 pdc, ipcc, adsp_in, adsp_out, slpi_in, slpi_out;
 	u32 adsp_mem, slpi_mem, rpmhcc, qmp;
+	const char *adsp_compat;
+	bool adsp_pds;
 	int ret;
 
 	ret = enuma_fdt_phandle(fdt, "/soc/interrupt-controller@b220000", &pdc);
@@ -524,19 +606,25 @@ static int __init enuma_fdt_bind_remoteproc(void *fdt, u32 rpmhpd_phandle)
 			return ret;
 	}
 
-	ret = enuma_fdt_add_pas(fdt, "qcom,lpass@17300000", "qcom,sm8250-adsp-pas",
+	adsp_compat = enuma_pas_mode == 1 ? "qcom,sm6115-adsp-pas"
+					  : "qcom,sm8250-adsp-pas";
+	adsp_pds = enuma_pas_mode != 1;
+
+	ret = enuma_fdt_add_pas(fdt, "qcom,lpass@17300000", adsp_compat, adsp_pds,
 				0x17300000, 0x100, pdc, 6, adsp_in, adsp_out,
 				rpmhcc, rpmhpd_phandle, qmp, adsp_mem, ipcc,
 				IPCC_CLIENT_LPASS, 2, "adsp");
 	if (!ret)
 		ret = enuma_fdt_add_pas(fdt, "qcom,ssc@5c00000", "qcom,sm8250-slpi-pas",
+					true,
 					0x05c00000, 0x4000, pdc, 9, slpi_in, slpi_out,
 					rpmhcc, rpmhpd_phandle, qmp, slpi_mem, ipcc,
 					IPCC_CLIENT_SLPI, 3, "slpi");
 	if (ret)
 		return ret;
 
-	pr_info("enuma: synthesized ADSP/SLPI PAS nodes (q6v5) with AOSS QMP + LCX/LMX rpmhpd\n");
+	pr_info("enuma: ADSP/SLPI PAS nodes (q6v5), AOSS QMP, ADSP mode %d (%s, pds=%d)\n",
+		enuma_pas_mode, adsp_compat, adsp_pds);
 	return 0;
 }
 
