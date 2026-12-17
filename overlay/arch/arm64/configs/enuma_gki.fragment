@@ -178,4 +178,5 @@ CONFIG_USB_G_SERIAL=m
 # Plan B: dummy ALSA card named like the Kona machine driver so the QCOM
 # audio HAL's sound-card probe (hw_info_init) returns immediately instead of
 # retrying 200 times and stalling system_server's StartAudioService.
+CONFIG_SND_DRIVERS=y
 CONFIG_SND_DUMMY=m

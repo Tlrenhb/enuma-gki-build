@@ -666,7 +666,7 @@ e568366c1d325a661c1e222b28605f71854080e7b3c4d487bec904fc1ff7d287  kgsl-driver/ms
 15760404ca0fc3a26c8c423e4d6c77b8f706cd191ebb52665c293e43c0374f02  overlay/arch/arm64/boot/dts/qcom/pm8150b.dtsi
 f8ee0ec939cb03483b1659db01a3da72867c1ce48630504bf3acade45a97c1ea  overlay/arch/arm64/boot/dts/qcom/sm8250-xiaomi-elish-common.dtsi
 87f850cbef13998143a72a7b659c27faed1e871e0720366ff47d89c15ddcc825  overlay/arch/arm64/boot/dts/qcom/sm8250-xiaomi-enuma.dts
-18da5431b1f8a93cb4d8a82df1172f765e51f6f5659b910e565079d1428f3cff  overlay/arch/arm64/configs/enuma_gki.fragment
+1dbf796fca6e31746e7a999621c9e336f1046b32dfa99303b700f951784898ba  overlay/arch/arm64/configs/enuma_gki.fragment
 da6848dd6d48095cf0f6b14e15fdf2b6c2c766ad838f5e6205a1a72c70b8936f  overlay/arch/arm64/kernel/enuma_fdt_display.c
 ebfb05f6ed0371fd96fc0a1bfd9d193fca51b6c1567845e734fcb5102f134503  overlay/drivers/clk/qcom/clk-rpmh.c
 f00688d124ec57bd6b4a91fd5027b4322ab9985e7b4756e7129e11a00775661e  overlay/drivers/clk/qcom/gcc-sm8250.c
