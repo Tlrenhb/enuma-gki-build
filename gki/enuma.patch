@@ -17402,3 +17402,19 @@ diff --git a/drivers/remoteproc/qcom_q6v5_pas.c b/drivers/remoteproc/qcom_q6v5_p
  		return -EPROBE_DEFER;
 +	pr_info("enuma_dbg: adsp_probe passed scm check\n");
  
+diff --git a/sound/drivers/dummy.c b/sound/drivers/dummy.c
+--- a/sound/drivers/dummy.c
++++ b/sound/drivers/dummy.c
+@@ -1085,9 +1085,9 @@
+ 	err = snd_card_dummy_new_mixer(dummy);
+ 	if (err < 0)
+ 		return err;
+-	strcpy(card->driver, "Dummy");
++	strcpy(card->driver, "kona");
+-	strcpy(card->shortname, "Dummy");
++	strcpy(card->shortname, "kona-mtp-snd-card");
+-	sprintf(card->longname, "Dummy %i", dev + 1);
++	sprintf(card->longname, "kona-snd-card %i", dev + 1);
+ 
+ 	dummy_proc_init(dummy);
+ 
