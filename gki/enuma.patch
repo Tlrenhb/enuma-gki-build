@@ -17377,3 +17377,4 @@ diff --git a/sound/drivers/dummy.c b/sound/drivers/dummy.c
 +	sprintf(card->longname, "kona-snd-card %i", dev + 1);
  
  	dummy_proc_init(dummy);
+ 
