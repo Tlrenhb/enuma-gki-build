@@ -174,3 +174,9 @@ CONFIG_QCOM_WDT=y
 # USB2 ACM for temporary enuma bring-up
 CONFIG_PHY_QCOM_USB_SNPS_FEMTO_V2=y
 CONFIG_USB_G_SERIAL=m
+
+# Optional dummy ALSA card named like the Kona machine driver so the QCOM
+# audio HAL's sound-card probe (hw_info_init) returns immediately instead of
+# retrying 200 times and stalling system_server's StartAudioService.
+CONFIG_SND_DRIVERS=y
+CONFIG_SND_DUMMY=m

@@ -17362,3 +17362,18 @@ diff --git a/drivers/soc/qcom/llcc-qcom.c b/drivers/soc/qcom/llcc-qcom.c
  	{ .compatible = "qcom,sc7180-llcc", .data = &sc7180_cfg },
  	{ .compatible = "qcom,sc7280-llcc", .data = &sc7280_cfg },
  	{ .compatible = "qcom,sc8180x-llcc", .data = &sc8180x_cfg },
+diff --git a/sound/drivers/dummy.c b/sound/drivers/dummy.c
+--- a/sound/drivers/dummy.c
++++ b/sound/drivers/dummy.c
+@@ -1085,9 +1085,9 @@
+ 	err = snd_card_dummy_new_mixer(dummy);
+ 	if (err < 0)
+ 		return err;
+-	strcpy(card->driver, "Dummy");
++	strcpy(card->driver, "kona");
+-	strcpy(card->shortname, "Dummy");
++	strcpy(card->shortname, "kona-mtp-snd-card");
+-	sprintf(card->longname, "Dummy %i", dev + 1);
++	sprintf(card->longname, "kona-snd-card %i", dev + 1);
+ 
+ 	dummy_proc_init(dummy);

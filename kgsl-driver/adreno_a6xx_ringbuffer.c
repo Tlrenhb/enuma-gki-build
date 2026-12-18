@@ -23,10 +23,15 @@ static int a6xx_rb_pagetable_switch(struct adreno_device *adreno_dev,
 	if (pagetable == device->mmu.defaultpagetable)
 		return 0;
 
-	cmds[count++] = cp_type7_packet(CP_SMMU_TABLE_UPDATE, 3);
+	/* A6xx requires an explicit context bank and WFI/WFM serialization. */
+	cmds[count++] = cp_type7_packet(CP_WAIT_FOR_IDLE, 0);
+	cmds[count++] = cp_type7_packet(CP_WAIT_FOR_ME, 0);
+	cmds[count++] = cp_type7_packet(CP_SMMU_TABLE_UPDATE, 4);
 	cmds[count++] = lower_32_bits(ttbr0);
 	cmds[count++] = upper_32_bits(ttbr0);
 	cmds[count++] = id;
+	cmds[count++] = kgsl_mmu_pagetable_get_context_bank(pagetable,
+							&drawctxt->base);
 
 	if (!ADRENO_FEATURE(adreno_dev, ADRENO_APRIV)) {
 		cmds[count++] = cp_type7_packet(CP_WAIT_FOR_IDLE, 0);
@@ -43,6 +48,9 @@ static int a6xx_rb_pagetable_switch(struct adreno_device *adreno_dev,
 	cmds[count++] = lower_32_bits(ttbr0);
 	cmds[count++] = upper_32_bits(ttbr0);
 	cmds[count++] = id;
+
+	cmds[count++] = cp_type7_packet(CP_WAIT_FOR_ME, 0);
+	cmds[count++] = cp_type7_packet(CP_WAIT_FOR_IDLE, 0);
 
 	if (!ADRENO_FEATURE(adreno_dev, ADRENO_APRIV)) {
 		cmds[count++] = cp_type7_packet(CP_WAIT_FOR_IDLE, 0);
@@ -62,7 +70,7 @@ static int a6xx_rb_context_switch(struct adreno_device *adreno_dev,
 		adreno_drawctxt_get_pagetable(drawctxt);
 	struct kgsl_device *device = KGSL_DEVICE(adreno_dev);
 	int count = 0;
-	u32 cmds[41];
+	u32 cmds[50];
 
 	if (adreno_drawctxt_get_pagetable(rb->drawctxt_active) != pagetable) {
 
@@ -234,10 +242,12 @@ int a6xx_ringbuffer_addcmds(struct adreno_device *adreno_dev,
 		drawctxt->internal_timestamp = rb->timestamp;
 
 	/*
-	 * if APRIV is enabled we assume all submissions are run with protected
-	 * mode off
+	 * If APRIV is enabled we normally assume ringbuffer submissions run
+	 * with protected mode off, but A650 with legacy SQE firmware still
+	 * faults on protected register writes (e.g. RBBM_PERFCTR_SRAM_INIT_CMD
+	 * at 0x50e) unless CP_SET_PROTECTED_MODE(0/1) wraps the commands.
 	 */
-	if (ADRENO_FEATURE(adreno_dev, ADRENO_APRIV))
+	if (ADRENO_FEATURE(adreno_dev, ADRENO_APRIV) && !adreno_is_a650(adreno_dev))
 		flags &= ~F_NOTPROTECTED;
 
 	cmds = adreno_ringbuffer_allocspace(rb, size);

@@ -2989,7 +2989,8 @@ int a6xx_gmu_probe(struct kgsl_device *device,
 		goto error;
 
 	/* Set up GMU idle state */
-	if (ADRENO_FEATURE(adreno_dev, ADRENO_IFPC)) {
+	/* Keep A650 in ACTIVE idle; IFPC power-collapse hangs on Kona/enuma. */
+	if (ADRENO_FEATURE(adreno_dev, ADRENO_IFPC) && !adreno_is_a650(adreno_dev)) {
 		gmu->idle_level = GPU_HW_IFPC;
 		adreno_dev->ifpc_hyst = A6X_GMU_LONG_IFPC_HYST;
 		adreno_dev->ifpc_hyst_floor = A6X_GMU_LONG_IFPC_HYST_FLOOR;
