@@ -45,6 +45,8 @@ for f in \
   drivers/regulator/rpmh-regulator.c \
   drivers/regulator/Kconfig \
   drivers/regulator/Makefile \
+  drivers/video/backlight/ktz8866.c \
+  drivers/video/backlight/ktz8866-enuma.h \
   include/dt-bindings/regulator/qcom,rpmh-regulator-levels.h ; do
   if [ -f "overlay/$f" ]; then
     mkdir -p "kernel/$(dirname "$f")"

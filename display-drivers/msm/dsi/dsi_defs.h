@@ -575,6 +575,7 @@ struct dsi_host_common_cfg {
 	bool ext_bridge_mode;
 	bool force_hs_clk_lane;
 	enum dsi_phy_type phy_type;
+	bool cphy_strength;
 	struct dsi_split_link_config split_link;
 	u32 byte_intf_clk_div;
 	u32 dma_sched_line;

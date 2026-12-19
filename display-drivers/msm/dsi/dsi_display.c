@@ -4457,6 +4457,8 @@ static int dsi_display_res_init(struct dsi_display *display)
 			display->panel->host_config.force_hs_clk_lane;
 		phy->cfg.phy_type =
 			display->panel->host_config.phy_type;
+		phy->cfg.cphy_strength =
+			display->panel->host_config.cphy_strength;
 
 		/*
 		 * Parse the dynamic clock trim codes for PLL, for video mode panels that have
