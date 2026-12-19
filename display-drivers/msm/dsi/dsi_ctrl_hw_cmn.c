@@ -890,12 +890,14 @@ void dsi_ctrl_hw_cmn_kickoff_command(struct dsi_ctrl_hw *ctrl_hw,
 	reg &= ~BIT(29);/* WC_SEL to 0 */
 	DSI_W32(ctrl_hw, DSI_COMMAND_MODE_DMA_CTRL, reg);
 
-	reg = DSI_R32(ctrl_hw, DSI_COMMAND_MODE_DMA_CTRL_1);
-	if (flags & DSI_CTRL_CMD_MULTI_DMA_BURST)
-		reg |= BIT(1);
-	else
-		reg &= ~BIT(1);
-	DSI_W32(ctrl_hw, DSI_COMMAND_MODE_DMA_CTRL_1, reg);
+	if (ctrl->version >= DSI_CTRL_VERSION_2_8) {
+		reg = DSI_R32(ctrl_hw, DSI_COMMAND_MODE_DMA_CTRL_1);
+		if (flags & DSI_CTRL_CMD_MULTI_DMA_BURST)
+			reg |= BIT(1);
+		else
+			reg &= ~BIT(1);
+		DSI_W32(ctrl_hw, DSI_COMMAND_MODE_DMA_CTRL_1, reg);
+	}
 
 	reg = DSI_R32(ctrl_hw, DSI_DMA_FIFO_CTRL);
 	reg |= BIT(20);/* Disable write watermark*/
@@ -979,12 +981,11 @@ void dsi_ctrl_hw_cmn_kickoff_fifo_command(struct dsi_ctrl_hw *ctrl,
 
 	DSI_W32(ctrl, DSI_COMMAND_MODE_DMA_CTRL, reg);
 
-	reg = DSI_R32(ctrl, DSI_COMMAND_MODE_DMA_CTRL_1);
-	if (flags & DSI_CTRL_CMD_MULTI_DMA_BURST)
+	if (flags & DSI_CTRL_CMD_MULTI_DMA_BURST) {
+		reg = DSI_R32(ctrl, DSI_COMMAND_MODE_DMA_CTRL_1);
 		reg |= BIT(1);
-	else
-		reg &= ~BIT(1);
-	DSI_W32(ctrl, DSI_COMMAND_MODE_DMA_CTRL_1, reg);
+		DSI_W32(ctrl, DSI_COMMAND_MODE_DMA_CTRL_1, reg);
+	}
 
 	DSI_W32(ctrl, DSI_DMA_CMD_LENGTH, (cmd->size & 0xFFFFFFFF));
 	/* Finish writes before command trigger */

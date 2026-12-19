@@ -100,7 +100,31 @@ static int ktz8866_backlight_update_status(struct backlight_device *backlight_de
 	ret = ktz8866_write(ktz, BL_BRT_LSB, brightness & 0x7);
 	if (ret)
 		return ret;
-	return ktz8866_write(ktz, BL_BRT_MSB, (brightness >> 3) & 0xFF);
+	ret = ktz8866_write(ktz, BL_BRT_MSB, (brightness >> 3) & 0xFF);
+	if (ret)
+		return ret;
+
+	if (ktz->legacy) {
+		static int trace_count;
+
+		if (trace_count < 8) {
+			unsigned int cfg1 = 0, bl_en = 0, lsb = 0, msb = 0, flag = 0;
+
+			trace_count++;
+			regmap_read(ktz->regmap, BL_CFG1, &cfg1);
+			regmap_read(ktz->regmap, BL_EN, &bl_en);
+			regmap_read(ktz->regmap, BL_BRT_LSB, &lsb);
+			regmap_read(ktz->regmap, BL_BRT_MSB, &msb);
+			regmap_read(ktz->regmap, FLAG, &flag);
+			dev_info(&ktz->client->dev,
+				 "ktz8866 set[%d]: req=%u map=%u hw=%u cfg1=%#x bl_en=%#x flag=%#x\n",
+				 trace_count, requested, brightness,
+				 ((msb & 0xff) << 3) | (lsb & 0x7),
+				 cfg1, bl_en, flag);
+		}
+	}
+
+	return 0;
 }
 
 static const struct backlight_ops ktz8866_backlight_ops = {
@@ -165,7 +189,8 @@ static int ktz8866_legacy_init(struct ktz8866 *ktz, int panel_id)
 	} seq[] = {
 		{ BL_BRT_LSB, 0x01 },
 		{ BL_BRT_MSB, 0x7e },
-		{ BL_CFG1, 0x33 },
+		/* Bit 0 (PWM_EN)=0: pure I2C mode so LEDs do not stay dark if panel CABC PWM is off. */
+		{ BL_CFG1, 0x32 },
 		{ BL_FULL_CURRENT, 0xb1 },		/* FULL_CURRENT, panel-dependent */
 		{ BL_CFG2, 0xbd },
 		{ BL_DIMMING, 0x11 },

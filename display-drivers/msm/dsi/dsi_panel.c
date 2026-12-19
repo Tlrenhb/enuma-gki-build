@@ -5523,6 +5523,12 @@ int dsi_panel_enable(struct dsi_panel *panel)
 	mutex_lock(&panel->panel_lock);
 
 	rc = dsi_panel_tx_cmd_set(panel, DSI_CMD_SET_ON, false);
+	if (panel->cur_mode && panel->cur_mode->priv_info) {
+		struct dsi_panel_cmd_set *on_set =
+			&panel->cur_mode->priv_info->cmd_sets[DSI_CMD_SET_ON];
+		DSI_INFO("[%s] DSI_CMD_SET_ON count=%u state=%d rc=%d\n",
+			 panel->name, on_set->count, on_set->state, rc);
+	}
 	if (rc) {
 		DSI_ERR("[%s] failed to send DSI_CMD_SET_ON cmds, rc=%d\n",
 		       panel->name, rc);

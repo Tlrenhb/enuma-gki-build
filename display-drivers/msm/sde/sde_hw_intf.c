@@ -552,7 +552,9 @@ static void sde_hw_intf_setup_timing_engine(struct sde_hw_intf *ctx,
 	 * video timing. It is recommended to enable it for all cases, except
 	 * if compression is enabled in 1 pixel per clock mode
 	 */
-	if (!p->compression_en || p->wide_bus_en)
+	if ((!p->compression_en || p->wide_bus_en) &&
+	    !(IS_KONA_TARGET(ctx->mdss->hw_rev) && !dp_intf && !hdmi_intf &&
+	      !p->compression_en && !p->wide_bus_en))
 		intf_cfg2 |= BIT(4);
 
 	if (p->wide_bus_en)
@@ -598,14 +600,35 @@ static void sde_hw_intf_setup_timing_engine(struct sde_hw_intf *ctx,
 		display_v_end   -= p->h_front_porch;
 	}
 
-	intf_cfg |= BIT(29);	/* ACTIVE_H_ENABLE */
-	intf_cfg |= BIT(30);	/* ACTIVE_V_ENABLE */
-	active_h_start = hsync_start_x;
-	active_h_end = active_h_start + p->xres - 1;
-	active_v_start = display_v_start;
-	active_v_end = active_v_start + (p->yres * hsync_period) - 1;
+	if (IS_KONA_TARGET(ctx->mdss->hw_rev) && !dp_intf && !hdmi_intf) {
+		if (p->width != p->xres) {
+			active_h_start = hsync_start_x;
+			active_h_end = active_h_start + p->xres - 1;
+			active_hctl = (active_h_end << 16) | active_h_start;
+			intf_cfg |= BIT(29);	/* ACTIVE_H_ENABLE */
+		} else {
+			active_h_start = 0;
+			active_h_end = 0;
+			active_hctl = 0;
+		}
+		if (p->height != p->yres) {
+			active_v_start = display_v_start;
+			active_v_end = active_v_start + (p->yres * hsync_period) - 1;
+			intf_cfg |= BIT(30);	/* ACTIVE_V_ENABLE */
+		} else {
+			active_v_start = 0;
+			active_v_end = 0;
+		}
+	} else {
+		intf_cfg |= BIT(29);	/* ACTIVE_H_ENABLE */
+		intf_cfg |= BIT(30);	/* ACTIVE_V_ENABLE */
+		active_h_start = hsync_start_x;
+		active_h_end = active_h_start + p->xres - 1;
+		active_v_start = display_v_start;
+		active_v_end = active_v_start + (p->yres * hsync_period) - 1;
 
-	active_hctl = (active_h_end << 16) | active_h_start;
+		active_hctl = (active_h_end << 16) | active_h_start;
+	}
 
 	if (dp_intf || hdmi_intf) {
 		display_hctl = active_hctl;
