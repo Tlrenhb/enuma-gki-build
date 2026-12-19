@@ -118,6 +118,7 @@ struct dsi_display_boot_param {
  */
 struct dsi_display_clk_info {
 	struct dsi_clk_link_set pll_clks;
+	struct dsi_clk_link_set cphy_clks;
 };
 
 /**

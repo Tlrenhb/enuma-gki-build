@@ -2810,6 +2810,24 @@ int dsi_display_set_clk_src(struct dsi_display *display, bool set_xo)
 
 	if (display->trusted_vm_env)
 		return 0;
+
+	/*
+	 * For 7nm PLL in CPHY mode, the virtual mux_clks (pll_clks) must be
+	 * reparented to cphy_clks (div-7 byteclk and div-3.5 pclk) so VCO and
+	 * pixel clock rates match the CPHY hardware dividers.
+	 */
+	if (!set_xo && display->panel &&
+	    display->panel->host_config.phy_type == DSI_PHY_TYPE_CPHY &&
+	    display->clock_info.cphy_clks.byte_clk &&
+	    display->clock_info.cphy_clks.pixel_clk) {
+		rc = dsi_clk_update_parent(&display->clock_info.cphy_clks,
+					   &display->clock_info.pll_clks);
+		if (rc) {
+			DSI_ERR("[%s] failed to set CPHY PLL mux parent, rc=%d\n",
+				display->name, rc);
+			return rc;
+		}
+	}
 	/*
 	 * In case of split DSI usecases, the clock for master controller should
 	 * be enabled before the other controller. Master controller in the
@@ -3600,9 +3618,11 @@ static int dsi_display_clocks_init(struct dsi_display *display)
 	const char *clk_name;
 	const char *pll_byte = "pll_byte", *pll_dsi = "pll_dsi";
 	const char *mux_byte = "mux_byte", *mux_pixel = "mux_pixel";
+	const char *cphy_byte = "cphy_byte", *cphy_pixel = "cphy_pixel";
 	struct clk *esync_clk_rcg;
 	struct clk *dsi_clk;
 	struct dsi_clk_link_set *pll = &display->clock_info.pll_clks;
+	struct dsi_clk_link_set *cphy = &display->clock_info.cphy_clks;
 	char *dsi_clock_name;
 
 	if (!strcmp(display->display_type, "primary"))
@@ -3635,6 +3655,7 @@ static int dsi_display_clocks_init(struct dsi_display *display)
 				pll->pixel_clk = NULL;
 				goto error;
 			}
+			continue;
 		}
 
 		if (dsi_display_check_prefix(pll_byte, clk_name) ||
@@ -3647,7 +3668,41 @@ static int dsi_display_clocks_init(struct dsi_display *display)
 			pll->pixel_clk = dsi_clk;
 			continue;
 		}
+		if (dsi_display_check_prefix(cphy_byte, clk_name)) {
+			cphy->byte_clk = dsi_clk;
+			continue;
+		}
+		if (dsi_display_check_prefix(cphy_pixel, clk_name)) {
+			cphy->pixel_clk = dsi_clk;
+			continue;
+		}
 
+	}
+
+	if (display->panel &&
+	    display->panel->host_config.phy_type == DSI_PHY_TYPE_CPHY) {
+		if (!cphy->byte_clk) {
+			dsi_clk = devm_clk_get(&display->pdev->dev,
+					       "cphy_byte_clk0");
+			if (!IS_ERR_OR_NULL(dsi_clk))
+				cphy->byte_clk = dsi_clk;
+		}
+		if (!cphy->pixel_clk) {
+			dsi_clk = devm_clk_get(&display->pdev->dev,
+					       "cphy_pixel_clk0");
+			if (!IS_ERR_OR_NULL(dsi_clk))
+				cphy->pixel_clk = dsi_clk;
+		}
+		if (cphy->byte_clk && cphy->pixel_clk &&
+		    pll->byte_clk && pll->pixel_clk) {
+			rc = dsi_clk_update_parent(cphy, pll);
+			if (rc) {
+				DSI_ERR("failed to set initial CPHY PLL parent, rc=%d\n",
+					rc);
+				goto error;
+			}
+			DSI_INFO("configured 7nm PLL CPHY mux parents\n");
+		}
 	}
 
 	if (display->panel->esync_caps.esync_support) {
